@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Six models learning</title>
+  <meta name="description" content="Six classifiers trained live in the browser, then tested on real crop fields seen by a satellite.">
+  <link rel="stylesheet" href="aero.css">
+  <script src="models.js" defer></script>
+  <script src="results.js" defer></script>
+  <script src="fields.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="window">
+    <header>
+      <h1>Six models learning</h1>
+      <nav role="tablist">
+        <button type="button" role="tab" id="tabTraining" aria-controls="training" aria-selected="true">Training</button>
+        <button type="button" role="tab" id="tabResults" aria-controls="results" aria-selected="false">Results</button>
+        <button type="button" role="tab" id="tabFields" aria-controls="fields" aria-selected="false">Real fields</button>
+      </nav>
+      <a href="https://github.com/amrierscuo/ML">Source code</a>
+    </header>
+
+    <main id="training" role="tabpanel" aria-labelledby="tabTraining">
+      <div class="toolbar">
+        <button type="button" id="play" class="main">Pause</button>
+        <button type="button" id="again">Train again</button>
+        <button type="button" id="fresh">New data</button>
+        <label>Samples <select id="samples"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select></label>
+        <label>Speed <select id="speed"><option value="0.4">Slow</option><option value="1" selected>Normal</option><option value="4">Fast</option></select></label>
+      </div>
+      <div class="legend">
+        <span><i class="dot zero"></i>Class 0</span>
+        <span><i class="dot one"></i>Class 1</span>
+        <span><i class="ramp"></i>What the model predicts, 0 to 1</span>
+        <span><i class="rule"></i>True border</span>
+      </div>
+      <div class="models" id="models"></div>
+      <p class="note" id="trainingNote"></p>
+    </main>
+
+    <main id="results" class="report" role="tabpanel" aria-labelledby="tabResults" hidden>
+      <section class="wide">
+        <h2>Mistakes in 100 samples</h2>
+        <div class="hundreds" id="hundreds"></div>
+        <div class="meaning">
+          <div><h3 class="yes">The gap is real</h3><p id="gapNote"></p></div>
+          <div><h3 class="yes">The discovery is real</h3><p>A sample is class 1 when NDVI is below 0.5, WSI is above 0.5 or CCI is below 0.4. Nobody told the models, yet these are the three indices they rely on.</p></div>
+          <div><h3 class="no">The crops are not real</h3><p>Every value is invented, so nothing here describes an actual field. The rule also suits Random Forest. The Real fields tab repeats the test on measured data.</p></div>
+        </div>
+      </section>
+      <section>
+        <h2>Accuracy on 200 samples</h2>
+        <p id="accuracyNote"></p>
+        <div id="accuracy"></div>
+      </section>
+      <section>
+        <h2>Which index matters</h2>
+        <p>Accuracy lost, in percentage points, when the values of one index are shuffled. The labels depend on NDVI, WSI and CCI only.</p>
+        <div class="scroll"><table id="importance"></table></div>
+      </section>
+      <section class="wide">
+        <h2>More data</h2>
+        <p id="curveNote"></p>
+        <div class="curves" id="curves"></div>
+        <details><summary>Show the numbers</summary><div class="scroll"><table id="curveTable"></table></div></details>
+      </section>
+    </main>
+
+    <main id="fields" class="report" role="tabpanel" aria-labelledby="tabFields" hidden>
+      <section class="wide">
+        <h2>Potatoes or not?</h2>
+        <p id="fieldsNote"></p>
+        <div class="choices" id="choices" role="group" aria-label="Model"></div>
+        <div class="maps" id="maps"></div>
+        <div class="legend">
+          <span><i class="patch potato"></i>Potatoes</span>
+          <span><i class="patch other"></i>Another crop</span>
+          <span><i class="patch wrong"></i>Wrong answer</span>
+        </div>
+      </section>
+      <section class="wide">
+        <h2>Mistakes in 100 fields</h2>
+        <p id="zonesNote"></p>
+        <div class="hundreds" id="fieldHundreds"></div>
+        <div class="meaning">
+          <div><h3 class="yes">It works on real fields</h3><p id="worksNote"></p></div>
+          <div><h3 class="yes">The ranking changed</h3><p>Random Forest won clearly on the invented data. Here Neural Network, QDA and Random Forest are level: the gaps between them could be chance.</p></div>
+          <div><h3 class="no">It isn't a rule for every field</h3><p>This is one area, one day and one crop. Another country, month or year needs its own test.</p></div>
+        </div>
+        <details><summary>Show the numbers</summary><div class="scroll"><table id="fieldTable"></table></div></details>
+      </section>
+      <p class="note wide">Fields and declared crops: BRP 2025, RVO through PDOK, public domain. Image: contains modified Copernicus Sentinel data 2025.</p>
+    </main>
+  </div>
+  <div class="tip" id="tip" role="status" hidden></div>
+</body>
+</html>

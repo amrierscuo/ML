@@ -1,3 +1,4 @@
+import os
 import time
 import numpy as np
 import pandas as pd
@@ -8,16 +9,26 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
 from sklearn.neural_network import MLPClassifier
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
 import seaborn as sns
 import matplotlib.pyplot as plt
 from scipy.stats import linregress
 
 # Funzione per eseguire i modelli e raccogliere i risultati
-def run_models(n_runs, models, X_train, y_class_train, X_test, y_class_test):
+def run_models(n_runs, models, X, y_class):
     results = []
     all_results = {name: [] for name in models.keys()}
     
     for _ in range(n_runs):
+        # Suddivisione diversa a ogni run, altrimenti i modelli deterministici danno sempre lo stesso risultato
+        X_train, X_test, y_class_train, y_class_test = train_test_split(X, y_class, test_size=0.3, random_state=_, stratify=y_class)
+
+        # Riempimento con la media del solo training set, il test set non deve influire
+        media = np.nanmean(X_train, axis=0)
+        X_train = np.where(np.isnan(X_train), media, X_train)
+        X_test = np.where(np.isnan(X_test), media, X_test)
+
         for name, model in models.items():
             start_time = time.time()
             model.fit(X_train, y_class_train)
@@ -64,29 +75,22 @@ y_class = y_class.astype(int)
 
 # Aggiunta di dati mancanti
 X = np.vstack((NDVI, WSI, CCI, SRI, LFI)).T
-X[::10] = np.nan
+X[::10] = np.nan # Una riga su 10 perde tutti e 5 gli indici: dopo il riempimento sono righe uguali tra loro
+#X[np.random.rand(*X.shape) < 0.1] = np.nan # Alternativa: mancano singoli valori sparsi (commentare la riga sopra)
 
-# Creazione del DataFrame e riempimento dei valori mancanti con la media
-X_df = pd.DataFrame(X, columns=['NDVI', 'WSI', 'CCI', 'SRI', 'LFI'])
-X_df.fillna(X_df.mean(), inplace=True)
-X = X_df.values
-
-# Suddivisione del dataset in training e test set
-X_train, X_test, y_class_train, y_class_test = train_test_split(X, y_class, test_size=0.3, random_state=42)
-
-# Definizione dei modelli
+# Definizione dei modelli (StandardScaler porta gli indici sulla stessa scala, dove il modello ne risente)
 models = {
     "FLDA": LinearDiscriminantAnalysis(),
     "QDA": QuadraticDiscriminantAnalysis(),
-    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Logistic Regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
     "Random Forest": RandomForestClassifier(),
-    "SVM": SVC(probability=True),
-    "Neural Network": MLPClassifier(max_iter=1000),
+    "SVM": make_pipeline(StandardScaler(), SVC(probability=True)),
+    "Neural Network": make_pipeline(StandardScaler(), MLPClassifier(max_iter=1000)),
 }
 
 # Eseguire i modelli e raccogliere i risultati
 n_runs = 100
-all_results = run_models(n_runs, models, X_train, y_class_train, X_test, y_class_test)
+all_results = run_models(n_runs, models, X, y_class)
 
 # Calcolo della media e deviazione standard per ogni metrica
 results = []
@@ -107,6 +111,14 @@ results_df = pd.DataFrame(results, columns=[
 ])
 print(results_df)
 
+# Accuratezza di chi risponde sempre la classe più comune: un modello utile deve superarla
+baseline = np.bincount(y_class).max() / len(y_class)
+print(f"Baseline: {baseline:.6f}")
+
+# Salvataggio della tabella
+os.makedirs('results', exist_ok=True)
+results_df.to_csv('results/2_repeated_100.csv', index=False)
+
 # Scatter plot per comparare tutti i modelli
 plt.figure(figsize=(10, 6))
 for name, accuracy_mean, accuracy_std, exec_time_mean, exec_time_std, precision_mean, precision_std, recall_mean, recall_std, f1_mean, f1_std in results:
@@ -117,11 +129,13 @@ x = results_df['Execution Time Mean']
 y = results_df['Accuracy Mean']
 slope, intercept, r_value, p_value, std_err = linregress(x, y)
 plt.plot(x, intercept + slope * x, 'r', label='Least Squares Regression Line')
+plt.axhline(baseline, color='gray', linestyle='--', label='Baseline')
 plt.xlabel('Execution Time (s)')
 plt.ylabel('Accuracy')
 plt.title('Comparison of Model Performance')
 plt.legend()
 plt.grid(True)
+plt.savefig('results/2_repeated_100.png', dpi=100, bbox_inches='tight')
 plt.show()
 
 # Analisi dell'errore
