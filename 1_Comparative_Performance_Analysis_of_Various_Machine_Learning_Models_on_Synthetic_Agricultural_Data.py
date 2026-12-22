@@ -8,6 +8,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
 from sklearn.neural_network import MLPClassifier
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
 import seaborn as sns
 import matplotlib.pyplot as plt
 
@@ -26,15 +28,24 @@ y_class = y_class.astype(int)
 
 # Aggiunta di dati mancanti
 X = np.vstack((NDVI, WSI, CCI, SRI, LFI)).T
-X[::10] = np.nan
+X[::10] = np.nan # Una riga su 10 perde tutti e 5 gli indici: dopo il riempimento sono righe uguali tra loro
+#X[np.random.rand(*X.shape) < 0.1] = np.nan # Alternativa: mancano singoli valori sparsi (commentare la riga sopra)
 
-# Creazione del DataFrame e riempimento dei valori mancanti con la media
+# Copia con i valori mancanti, da dividere prima del riempimento
+X_nan = X.copy()
+
+# Creazione del DataFrame e riempimento dei valori mancanti con la media (solo per i grafici)
 X_df = pd.DataFrame(X, columns=['NDVI', 'WSI', 'CCI', 'SRI', 'LFI'])
 X_df.fillna(X_df.mean(), inplace=True)
 X = X_df.values
 
 # Suddivisione del dataset in training e test set
-X_train, X_test, y_class_train, y_class_test = train_test_split(X, y_class, test_size=0.3, random_state=42)
+X_train, X_test, y_class_train, y_class_test = train_test_split(X_nan, y_class, test_size=0.3, random_state=42, stratify=y_class)
+
+# Riempimento con la media del solo training set, il test set non deve influire
+media = np.nanmean(X_train, axis=0)
+X_train = np.where(np.isnan(X_train), media, X_train)
+X_test = np.where(np.isnan(X_test), media, X_test)
 
 # Visualizzazione del dataset
 sns.pairplot(pd.DataFrame(np.hstack((X, y_class.reshape(-1, 1))), columns=['NDVI', 'WSI', 'CCI', 'SRI', 'LFI', 'Class']), hue='Class')
@@ -47,14 +58,14 @@ sns.heatmap(X_df.corr(), annot=True, cmap='coolwarm', vmin=-1, vmax=1)
 plt.title('Heatmap of Feature Correlations')
 plt.show()
 
-# Definizione dei modelli
+# Definizione dei modelli (StandardScaler porta gli indici sulla stessa scala, dove il modello ne risente)
 models = {
     "FLDA": LinearDiscriminantAnalysis(),
     "QDA": QuadraticDiscriminantAnalysis(),
-    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Logistic Regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
     "Random Forest": RandomForestClassifier(),
-    "SVM": SVC(probability=True),
-    "Neural Network": MLPClassifier(max_iter=1000),
+    "SVM": make_pipeline(StandardScaler(), SVC(probability=True)),
+    "Neural Network": make_pipeline(StandardScaler(), MLPClassifier(max_iter=1000)),
 }
 
 results = []
@@ -106,11 +117,16 @@ plt.show()
 results_df = pd.DataFrame(results, columns=['Model', 'Accuracy', 'Execution Time', 'Precision', 'Recall', 'F1-Score'])
 print(results_df)
 
+# Accuratezza di chi risponde sempre la classe più comune: un modello utile deve superarla
+baseline = np.bincount(y_class_test).max() / len(y_class_test)
+print(f"Baseline: {baseline:.6f}")
+
 # Scatter plot per comparare tutti i modelli
 plt.figure(figsize=(10, 6))
 for name, accuracy, exec_time, precision, recall, f1 in results:
     plt.scatter(exec_time, accuracy, label=name)
     
+plt.axhline(baseline, color='gray', linestyle='--', label='Baseline')
 plt.xlabel('Execution Time (s)')
 plt.ylabel('Accuracy')
 plt.title('Comparison of Model Performance')
